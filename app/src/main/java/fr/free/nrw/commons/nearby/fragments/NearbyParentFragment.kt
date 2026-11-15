@@ -992,6 +992,20 @@ class NearbyParentFragment :
         if (presenter == null) Timber.w("NearbyParentFragment: presenter is null")
         if (applicationKvStore == null) Timber.w("NearbyParentFragment: applicationKvStore is null")
 
+        // A picker started from a Nearby item may still be in flight: if the host activity is
+        // being recreated or destroyed by the system (for example while the camera or gallery is
+        // open) the result is delivered to the recreated fragment, which still needs the selected
+        // place. Keep it until the flow is actually left, so the upload wizard does not forget the
+        // item and ask the user again (issue #7338).
+        // Leaving the flow (tab switch, back navigation, finish) still clears it, and the picker
+        // cancel callback plus UploadActivity's intake clear it when the flow ends, which is what
+        // issue #2803 needs.
+        val hostActivity = activity
+        if (hostActivity != null && !hostActivity.isFinishing && !isRemoving) {
+            Timber.d("NearbyParentFragment: keeping nearby place for pending picker result")
+            return
+        }
+
         presenter?.removeNearbyPreferences(applicationKvStore ?: return)
     }
 

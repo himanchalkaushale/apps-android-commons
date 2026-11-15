@@ -166,6 +166,9 @@ internal class UploadStepSetup {
             val fragment =
                 view.fragments!!.getOrNull(index) as? UploadMediaDetailFragment
                     ?: return
+            // Restored pages must keep the selected Nearby place, otherwise the upload wizard
+            // forgets it and asks the user to confirm the place again (issue #7338).
+            fragment.place = view.place ?: fragment.place
             fragment.fragmentCallback = uploadMediaDetailFragmentCallback
             fragment.initializeFragment()
         } else {

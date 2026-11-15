@@ -27,6 +27,7 @@ import fr.free.nrw.commons.OkHttpConnectionFactory
 import fr.free.nrw.commons.R
 import fr.free.nrw.commons.TestCommonsApplication
 import fr.free.nrw.commons.createTestClient
+import fr.free.nrw.commons.filepicker.UploadableFile
 import fr.free.nrw.commons.kvstore.JsonKvStore
 import fr.free.nrw.commons.location.LatLng
 import fr.free.nrw.commons.locationpicker.LocationPicker
@@ -634,5 +635,43 @@ class UploadMediaDetailFragmentUnitTest {
 
         Mockito.verify(uploadMediaDetailAdapter).items = details
         Mockito.verify(presenter).onUserConfirmedUploadIsOfPlace(place, 1)
+    }
+
+    /**
+     * Regression test for #7338: the Nearby place selected before picking the photo must survive a
+     * wizard recreation, otherwise the app asks "Is this a picture of ...?" again.
+     */
+    @Test
+    fun testNearbyPlaceSurvivesSaveAndRestore() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        fragment.place = place
+        `when`(uploadMediaDetailAdapter.items).thenReturn(mutableListOf())
+
+        val savedState = Bundle()
+        fragment.onSaveInstanceState(savedState)
+        Assert.assertSame(place, savedState.getParcelable(UploadMediaDetailFragment.PLACE))
+
+        val restoredFragment = UploadMediaDetailFragment()
+        Whitebox.setInternalState(restoredFragment, "mSavedFragmentState", savedState)
+        fragmentManager.beginTransaction().add(restoredFragment, "restoredFragment").commitNow()
+
+        Assert.assertSame(place, restoredFragment.place)
+    }
+
+    /** The place held by the media page is the one handed to the presenter's image processing. */
+    @Test
+    fun testInitializeFragmentPassesNearbyPlaceToPresenter() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val uploadableFile = mock<UploadableFile>()
+        fragment.recentLanguagesDao = mock()
+        Whitebox.setInternalState(fragment, "presenter", presenter)
+        fragment.place = place
+        fragment.uploadableFile = uploadableFile
+        fragment.fragmentCallback = callback
+
+        fragment.onCreateView(layoutInflater, null, null)
+        fragment.initializeFragment()
+
+        Mockito.verify(presenter).receiveImage(uploadableFile, place, null)
     }
 }

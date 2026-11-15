@@ -2,6 +2,7 @@ package fr.free.nrw.commons.upload
 
 import android.net.Uri
 import com.nhaarman.mockitokotlin2.any
+import com.nhaarman.mockitokotlin2.anyOrNull
 import com.nhaarman.mockitokotlin2.argumentCaptor
 import com.nhaarman.mockitokotlin2.isA
 import com.nhaarman.mockitokotlin2.mock
@@ -379,5 +380,77 @@ class UploadMediaPresenterTest {
         verify(view).onImageProcessed(captor.capture())
 
         assertEquals("Exptected contry code", "de", captor.firstValue.countryCode)
+    }
+
+    /**
+     * Regression test for #7338: an upload started from a Nearby item already knows the place, so
+     * the user must not be asked again, even when the image carries EXIF coordinates.
+     */
+    @Test
+    fun `does not suggest a nearby place when the selected place is known`() {
+        whenever(imageCoordinates.imageCoordsExists).thenReturn(true)
+        whenever(uploadItem.gpsCoords).thenReturn(imageCoordinates)
+        stubImageProcessing()
+
+        uploadMediaPresenter.receiveImage(uploadableFile, place, location)
+        testScheduler.triggerActions()
+
+        verify(view, never()).onNearbyPlaceFound(any(), anyOrNull())
+        verify(repository, never()).checkNearbyPlaces(any(), any())
+    }
+
+    /** A place already attached to the upload item must also prevent the suggestion. */
+    @Test
+    fun `does not suggest a nearby place when the upload item has one`() {
+        whenever(imageCoordinates.imageCoordsExists).thenReturn(true)
+        whenever(uploadItem.gpsCoords).thenReturn(imageCoordinates)
+        whenever(uploadItem.place).thenReturn(place)
+        stubImageProcessing()
+
+        uploadMediaPresenter.receiveImage(uploadableFile, null, location)
+        testScheduler.triggerActions()
+
+        verify(view, never()).onNearbyPlaceFound(any(), anyOrNull())
+    }
+
+    /** Ordinary gallery uploads keep the existing "is this a picture of ...?" behaviour. */
+    @Test
+    fun `suggests a nearby place for an ordinary upload with coordinates`() {
+        whenever(imageCoordinates.imageCoordsExists).thenReturn(true)
+        whenever(uploadItem.gpsCoords).thenReturn(imageCoordinates)
+        whenever(repository.checkNearbyPlaces(ArgumentMatchers.anyDouble(), ArgumentMatchers.anyDouble()))
+            .thenReturn(place)
+        stubImageProcessing()
+
+        uploadMediaPresenter.receiveImage(uploadableFile, null, location)
+        testScheduler.triggerActions()
+
+        verify(view).onNearbyPlaceFound(uploadItem, place)
+    }
+
+    /** Without image coordinates there is nothing to suggest, as before. */
+    @Test
+    fun `does not suggest a nearby place without image coordinates`() {
+        whenever(imageCoordinates.imageCoordsExists).thenReturn(false)
+        whenever(uploadItem.gpsCoords).thenReturn(imageCoordinates)
+        stubImageProcessing()
+
+        uploadMediaPresenter.receiveImage(uploadableFile, null, location)
+        testScheduler.triggerActions()
+
+        verify(view, never()).onNearbyPlaceFound(any(), anyOrNull())
+        verify(repository, never()).checkNearbyPlaces(any(), any())
+    }
+
+    /** Stubs image preprocessing; the place argument may be null or a known place. */
+    private fun stubImageProcessing() {
+        whenever(
+            repository.preProcessImage(
+                anyOrNull(),
+                anyOrNull(),
+                anyOrNull(),
+                anyOrNull(),
+            ),
+        ).thenReturn(testObservableUploadItem)
     }
 }
